@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growing Commons | Local Growth Simulation</title>
+<style>
+:root{color-scheme:dark;--text:#f4f4e5;--muted:#a9bcb0;--accent:#d9eda4;--edge:#37544b;--panel:#192e28}
+*{box-sizing:border-box}body{margin:0;background:#101f1b;color:var(--text);font:15px/1.5 system-ui,sans-serif}main{max-width:1450px;margin:auto;padding:26px 26px 34px}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:0 0 20px}.tag{color:var(--accent);font-size:12px;letter-spacing:.18em}h1{font-size:clamp(34px,5vw,63px);letter-spacing:-.06em;line-height:1;margin:7px 0 10px}p{margin:0}.muted{color:var(--muted)}.chip{padding:7px 12px;border:1px solid var(--edge);border-radius:100px;color:var(--accent);font-size:13px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:15px;align-items:start}.card{background:var(--panel);border:1px solid var(--edge);border-radius:18px;overflow:hidden}.scene{position:relative;background:#273c35}.scene canvas{display:block;width:100%;aspect-ratio:1000/595}.clock{position:absolute;left:20px;top:17px;padding:8px 13px;border-radius:12px;background:#102821dc;pointer-events:none}.clock strong{display:block;font-size:26px;font-variant-numeric:tabular-nums}.clock span{font-size:12px;color:#c3d6c6}.caption{position:absolute;bottom:15px;left:16px;right:16px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}.caption span{background:#102821df;padding:5px 10px;border-radius:8px;font-size:12px}.caption span:first-child{color:#e3fbb5}
+.transport{padding:15px 19px}.buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{font:inherit;color:inherit;background:#253e35;border:1px solid #527367;border-radius:9px;padding:7px 11px;cursor:pointer}button:hover,select:hover{background:#335449}.play{background:var(--accent);color:#15271f;border-color:transparent;font-weight:800;min-width:76px}.play:hover{background:#eefaba}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #f2d89d;outline-offset:3px}.slider{width:100%;margin:12px 0 0;accent-color:var(--accent)}.stages{display:flex;justify-content:space-between;gap:5px;color:var(--muted);font-size:12px}.stages button{background:none;border:0;color:inherit;padding:5px 1px}.stages button:hover{color:white}.side{display:grid;gap:12px}.side section{padding:16px}.side h2{font-size:19px;margin:0 0 11px}.row{display:flex;justify-content:space-between;align-items:center;gap:7px}.side p{font-size:13px}.big{font-size:27px;color:var(--accent);font-weight:750}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.metrics div{background:#203a31;padding:8px 10px;border-radius:10px}.metrics small{display:block;color:var(--muted)}.beds{display:grid;gap:7px}.bedrow{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px;font-size:13px}.bedrow progress{grid-column:1/-1;width:100%;height:6px;appearance:none}.bedrow progress::-webkit-progress-bar{background:#324a3b;border-radius:8px}.bedrow progress::-webkit-progress-value{background:var(--bed);border-radius:8px}.bedrow progress::-moz-progress-bar{background:var(--bed)}.bedrow small{color:var(--muted)}.rule{border-top:1px solid var(--edge);margin-top:12px;padding-top:10px}.footer{margin-top:14px;color:var(--muted);font-size:12px}
+@media(max-width:900px){main{padding:17px 12px}.grid{grid-template-columns:1fr}.side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.side{grid-template-columns:1fr}header{align-items:start;flex-wrap:wrap}.clock{top:8px;left:8px;padding:3px 8px}.clock strong{font-size:16px}.caption{bottom:6px;left:7px;right:7px}.caption span{font-size:10px;padding:3px 5px}}
+
+.scene canvas{cursor:crosshair;touch-action:manipulation}
+.scene canvas:focus-visible{outline:3px solid #e8f7ab;outline-offset:-5px}
+.scene canvas:active{cursor:grabbing}
+.play-mode{position:absolute;top:17px;right:17px;padding:5px 10px;background:#102821dc;border:1px solid #b5d5a866;border-radius:20px;font-size:12px;pointer-events:none}
+.play-mode.running{background:#d9eda4;color:#15271f;border-color:#d9eda4}
+.play-mode.running::before{content:'●';margin-right:5px}
+.drop-hint{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);border:1px solid #c8eba18c;background:#142d25ee;padding:10px 17px;border-radius:12px;box-shadow:0 6px 26px #152b2373;text-align:center;pointer-events:none;white-space:nowrap;color:#e3fbb5;font-weight:720}
+.drop-hint small{display:block;color:#cad9b9;font-size:11px;font-weight:500}
+.transport{background:linear-gradient(180deg,#213a30,#182d26)}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.play{padding:9px 16px;box-shadow:0 3px 0 #738e4a}
+.play:active{transform:translateY(2px);box-shadow:0 1px 0 #738e4a}
+.speed-set{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--edge);background:#142621;padding:3px;border-radius:10px}
+.speed-set button{border:0;background:transparent;padding:5px 8px;line-height:1.2}
+.speed-set button[aria-pressed=true]{background:#42634e;color:#eef8ca}
+.crowd-control{display:flex;align-items:center;gap:9px;min-height:42px}
+.crowd-control output{color:var(--accent);font-weight:750;font-size:19px;font-variant-numeric:tabular-nums}
+.crowd-control label{font-size:13px;color:var(--muted)}
+.crowd-control button{min-width:40px;padding:3px 8px;font-size:22px}
+.crowd-control button:disabled{opacity:.42;cursor:default}
+.scene-stats{margin-top:7px;font-size:13px;color:var(--muted);min-height:19px}
+.scene-stats strong{color:var(--text);font-variant-numeric:tabular-nums}
+@media(min-width:901px){.grid{grid-template-columns:minmax(0,1fr) 265px}}
+@media(max-width:550px){.play-mode{top:8px;right:8px}.drop-hint{font-size:13px;padding:7px 10px}.drop-hint small{font-size:10px}.transport{padding:12px}}
+
+
+.grid{grid-template-columns:minmax(0,1fr)}
+.side{grid-template-columns:minmax(0,1fr)}
+.beds{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 25px}
+.bedrow{min-width:0}
+main{max-width:1195px}
+@media(max-width:680px){.beds{grid-template-columns:1fr}}
+
+.touchpoint{position:absolute;left:var(--pad-x);top:var(--pad-y);transform:translate(-50%,8px);padding:4px 8px;white-space:nowrap;background:#142b25f5;border:1px solid var(--local);font-size:clamp(10px,1.3vw,13px);line-height:1.55}
+
+.touchpoint b{display:inline-block;min-width:1.55em;text-align:center;margin-left:4px;padding:0 3px;border-radius:20px;background:var(--local);color:#182a20}
+.touchpoint.active{box-shadow:0 0 15px color-mix(in srgb,var(--local),transparent 40%)}
+.bedrow{border:1px solid var(--edge);background:#21392f;border-radius:10px;padding:8px 10px;row-gap:4px}
+.bedrow .local-label{grid-column:1/-1;color:var(--muted)}
+@media(max-width:500px){.touchpoint{padding:2px 4px;transform:translate(-50%,5px)}.drop-hint{max-width:95%;white-space:normal}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Growing Commons</h1><p class="muted">Invite neighbours to any of the four touchpoints, then advance time to compare the planting islands.</p></div><div class="chip">Interactive courtyard · 56 days</div></header>
+<div class="grid">
+<section class="card" aria-label="Courtyard and simulation clock">
+<div class="scene">
+<canvas id="garden" width="1000" height="595" tabindex="0" role="button" aria-label="Click the courtyard or press Enter to invite a neighbour"></canvas>
+<div class="clock"><strong id="clock">Day 1 · 08:00</strong><span id="weather">Light and weather</span></div>
+<div class="play-mode" id="play-mode">Paused</div>
+<div class="drop-hint" id="drop-hint">Pick a touchpoint to invite a neighbour<small>Try adding neighbours to one island first</small></div>
+<button class="touchpoint" type="button" id="pad-0" aria-label="Add a visitor to Touchpoint A">Touchpoint A <b id="pad-count-0">0</b></button>
+<button class="touchpoint" type="button" id="pad-1" aria-label="Add a visitor to Touchpoint B">Touchpoint B <b id="pad-count-1">0</b></button>
+<button class="touchpoint" type="button" id="pad-2" aria-label="Add a visitor to Touchpoint C">Touchpoint C <b id="pad-count-2">0</b></button>
+<button class="touchpoint" type="button" id="pad-3" aria-label="Add a visitor to Touchpoint D">Touchpoint D <b id="pad-count-3">0</b></button>
+<div class="caption"><span id="lights">Lights on standby</span><span id="plant-stage">New planting</span></div>
+</div>
+
+<div class="transport">
+<div class="toolbar">
+<div class="buttons">
+<button id="play" class="play" type="button" aria-pressed="false">▶ Play</button>
+<div class="speed-set" role="group" aria-label="Playback speed">
+<button type="button" data-speed="0.5" aria-pressed="false">0.5×</button>
+<button type="button" data-speed="1" aria-pressed="true">1×</button>
+<button type="button" data-speed="4" aria-pressed="false">4×</button>
+<button type="button" data-speed="12" aria-pressed="false">12×</button>
+</div>
+<button id="reset" type="button">Back to Day 1</button>
+</div>
+<div class="crowd-control">
+
+<output id="visitors" aria-live="polite">0 visitors</output>
+<button id="fewer" type="button" disabled aria-label="Remove the last visitor added">−</button>
+</div>
+</div>
+<p class="scene-stats"><span id="feedback">Add visitors to different islands, then jump to Day 28</span> · Paired activations today <strong id="pairing">0</strong></p>
+<input class="slider" id="time" type="range" min="0" max="1343" step="1" value="8" aria-label="Simulation time">
+<div class="stages"><button data-day="1">Day 1</button><button data-day="14">Day 14</button><button data-day="28">Day 28</button><button data-day="42">Day 42</button><button data-day="56">Day 56</button></div>
+</div>
+
+</section>
+<aside class="side" aria-label="Simulation data">
+<section class="card">
+<h2>Planting Island Growth</h2>
+<div class="beds" id="beds"></div>
+<p id="care" class="rule"></p>
+</section>
+</aside>
+</div>
+<p class="footer">Each touchpoint supports the care of its own planting island. Light and soil moisture still affect growth. The visual differences are exaggerated for demonstration.</p>
+</main>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const canvas = get('garden');
+const ctx = canvas.getContext('2d');
+const DAY = 24;
+const LAST = 56 * DAY - 1;
+const zones = [
+  {name:'A · Filtered Light', color:'#b268a4', soil:'#738652', light:.76, dry:32, lo:-2.94, hi:-1.02, radius:161, species:'heather'},
+  {name:'B · Sunny Flower Bed', color:'#aa82db', soil:'#697e50', light:1, dry:34, lo:-.81, hi:.43, radius:168, species:'petunia'},
+  {name:'C · Raised, Free-Draining Bed', color:'#d5ca65', soil:'#7d8751', light:.95, dry:25, lo:.63, hi:1.75, radius:168, species:'sedum'},
+  {name:'D · Part-Shade Groundcover', color:'#83bd80', soil:'#527650', light:.69, dry:38, lo:1.95, hi:3.13, radius:162, species:'groundcover'}
+];
+const MAX_VISITORS = 24;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (x,lo=0,hi=1) => Math.min(hi,Math.max(lo,x));
+const lerp = (a,b,t) => a+(b-a)*t;
+const rand = n => {const a=Math.sin(n*127.1+311.7)*43758.5453;return a-Math.floor(a);};
+const rad = (a,r) => [Math.cos(a)*r,Math.sin(a)*r];
+const mix = (a,b,t) => 'rgb('+a.map((v,i)=>Math.round(lerp(v,b[i],t))).join(',')+')';
+const project = (x,y,z=0) => [500 + x*1.72 + y*.30, 302 + y*.91 - x*.14 - z*1.42];
+const weather = Array.from({length:56},(_,i) => {
+  const r=rand(i+30);
+  return r<.19 ? {name:'Showers',sun:.47,rain:17} : r<.48 ? {name:'Cloudy',sun:.72,rain:3} : {name:'Clear',sun:1,rain:0};
+});
+
+// A resident supports only the island associated with their touchpoint.
+const history = [];
+function rebuildGrowth(){
+  history.length=0;
+  for(let d=0; d<56; d++){
+    history[d]=zones.map((zone,k)=>{
+      const prior=history[d-1]?.[k] ?? {moisture:51,growth:.07};
+      const start=(d-1)*DAY;
+      const end=d*DAY;
+      const support=d===0 ? 0 : attendance.reduce((sum,person)=>{
+        if(person.zone!==k)return sum;
+        const hours=Math.max(0,Math.min(end,person.until)-Math.max(start,person.born));
+        return sum+hours/DAY;
+      },0);
+      const w=weather[d];
+      const raw=clamp(prior.moisture+w.rain-(5+w.sun*zone.light*5+(k===2?3:0)),15,88);
+      const watered=raw<zone.dry;
+      const moisture=watered ? zone.dry+15 : raw;
+      const factor=clamp(1-Math.abs(moisture-51)/65,.4,1);
+      const baseline=.10+.11*(d/55)+.025*zone.light;
+      const localCare=clamp(support/MAX_VISITORS)**.61;
+      const target=lerp(baseline,1,localCare);
+      const growth=d===0 ? prior.growth : prior.growth+Math.max(0,target-prior.growth)*(.21*factor);
+      return {moisture,growth,watered,support};
+    });
+  }
+}
+
+const plants=zones.flatMap((zone,zoneId)=> Array.from({length:92},(_,i)=>{
+  const seed=100*zoneId+i;
+  const density=rand(seed+990);
+  const a=lerp(zone.lo,zone.hi,clamp((i+.5)/92+(rand(seed+4)-.5)*.043));
+  const r=zone.radius-23+rand(seed+78)*46;
+  const [x,y]=rad(a,r);
+  return {x,y,zone,zoneId,seed,density,stem:lerp(11,30,rand(seed+15)),spread:lerp(4,11,rand(seed+22)),flower:rand(seed+51)>.29};
+}));
+const pads=zones.map(zone=>rad((zone.lo+zone.hi)/2,zone.radius-41));
+const visitorColors=['#ddd2a7','#f4bd96','#78c4a4','#bc9ad8','#db8e78','#8faac0','#e3e3ca'];
+
+const WALK_CYCLE=6.4;
+const FIRST_TOUCH=1.35;
+const PAIR_WINDOW=.35;
+
+function visitorPosition(v,t){
+  const age=Math.max(0,t-v.born);
+  const phase=age%WALK_CYCLE;
+  const pad=pads[v.zone];
+  const waypoint=[pad[0]*.78+v.offset,pad[1]*.70+v.offset*.45];
+  const from=phase<FIRST_TOUCH?v.origin:phase<3.75?pad:waypoint;
+  const to=phase<FIRST_TOUCH?pad:phase<3.75?waypoint:v.origin;
+  const start=phase<FIRST_TOUCH?0:phase<3.75?FIRST_TOUCH:3.75;
+  const end=phase<FIRST_TOUCH?FIRST_TOUCH:phase<3.75?3.75:WALK_CYCLE;
+  const move=clamp((phase-start)/(end-start));
+  const eased=move*move*(3-2*move);
+  return [lerp(from[0],to[0],eased),lerp(from[1],to[1],eased)];
+}
+
+function collectHits(from,to){
+  const hits=[];
+  for(const person of residents){
+    const first=person.born+FIRST_TOUCH+person.delay;
+    const start=Math.max(0,Math.ceil((from-first)/WALK_CYCLE));
+    for(let time=first+start*WALK_CYCLE;time<=to && time<person.until;time+=WALK_CYCLE){
+      hits.push({time,zone:person.zone});
+    }
+  }
+  return hits.sort((a,b)=>a.time-b.time);
+}
+
+let waiting=null;
+let lockedUntil=-1;
+let pairedToday=0;
+let pairedDay=0;
+let displayedEvent=null;
+function updateEvents(from,to,now){
+  for(const event of collectHits(from,to)){
+    if(event.time<=from) continue;
+    const day=Math.floor(event.time/DAY);
+    if(day!==pairedDay){pairedDay=day;pairedToday=0;}
+    if(event.time<lockedUntil) continue;
+    if(waiting && waiting.zone!==event.zone && event.time-waiting.time<=PAIR_WINDOW){
+      pairedToday++;
+      displayedEvent={...event,partner:waiting.zone,shared:true,shown:now};
+      waiting=null;
+      lockedUntil=event.time+.42;
+    }else if(!waiting || event.time-waiting.time>PAIR_WINDOW){
+      waiting=event;
+      if(!displayedEvent?.shared || now-displayedEvent.shown>=740){
+        displayedEvent={...event,shared:false,shown:now};
+      }
+    }
+  }
+  const day=Math.floor(to/DAY);
+  if(day!==pairedDay){pairedDay=day;pairedToday=0;}
+}
+
+function path(points,{fill,stroke,width=1,close=false}={}){
+  if(!points.length)return;
+  ctx.beginPath();ctx.moveTo(...points[0]);points.slice(1).forEach(p=>ctx.lineTo(...p));
+  if(close)ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill();}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();}
+}
+function ellipse(x,y,rx,ry,c,angle=0){
+  ctx.beginPath();ctx.ellipse(x,y,rx,ry,angle,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();
+}
+function arc(lo,hi,r,z=0){
+  return Array.from({length:41},(_,i)=>project(...rad(lerp(lo,hi,i/40),r),z));
+}
+function plant(p,growth,light,t){
+  const densityLimit=.18+.80*growth**1.18;
+  const presence=clamp((densityLimit-p.density)*9);
+  if(presence===0)return;
+  ctx.save();
+  ctx.globalAlpha=presence;
+  const [x,y]=project(p.x,p.y,5);
+  const h=p.stem*(.10+2.35*growth**1.36);
+  const w=p.spread*(.28+1.24*growth**1.26);
+  const s=reduceMotion?0:Math.sin(t*5+p.seed)*1.5*growth;
+  ellipse(x,y,3+w*.4,2,'#192e2940');
+  path([[x,y],[x+s,y-h]],{stroke:mix([54,84,53],[97,148,74],light),width:1.8});
+  const leaves=2+Math.floor(growth*5);
+  for(let i=0;i<leaves;i++){
+    const sign=i%2?1:-1;
+    const yy=y-h*(.20+i*.10);
+    ellipse(x+sign*w*.43+s*.4,yy,w*.60,1.8+w*.18,mix([47,84,57],[113,161,78],light*(.60+rand(p.seed+i)*.4)),sign*-.50);
+  }
+  const threshold=.31+.40*rand(p.seed+90);
+  const flowerSize=clamp((growth-threshold)*4.1)*(3.3+w*.52);
+  if(p.flower && flowerSize>.6 && p.zone.species!=='groundcover'){
+    for(let i=0;i<5;i++){
+      const a=i*2*Math.PI/5;
+      ellipse(x+s+Math.cos(a)*flowerSize*.75,y-h+Math.sin(a)*flowerSize*.75,flowerSize*.62,flowerSize*.55,p.zone.color,a);
+    }
+    ellipse(x+s,y-h,flowerSize*.41,flowerSize*.38,'#f3d991');
+  }else if(p.zone.species==='groundcover'){
+    ellipse(x+s,y-h,w*.72,2.1,'#9cc88e',-.4);
+  }
+  ctx.restore();
+}
+
+function drawPerson(v,t,natural,now){
+  const [x,y]=project(...visitorPosition(v,t));
+  const age=(now-v.added)/1000;
+  const size=lerp(.96,1.31,rand(v.seed+85));
+  const hop=reduceMotion?0:Math.sin(clamp(age/.44)*Math.PI)*11;
+  const step=reduceMotion||!playing?0:Math.sin(t*21+v.seed)*3.2*size;
+  if(age<.75){
+    const p=clamp(age/.75);
+    ctx.save();ctx.globalAlpha=(1-p)*.85;
+    ctx.beginPath();ctx.ellipse(x,y,10+p*35,5+p*18,0,0,Math.PI*2);
+    ctx.strokeStyle='#e2f6aa';ctx.lineWidth=2;ctx.stroke();ctx.restore();
+  }
+  ctx.globalAlpha=.78+.22*natural;
+  ellipse(x+1,y+1,8.5*size,3.8*size,'#10231d83');
+  const foot=y-hop;
+  path([[x-1,foot-10*size],[x-3+step,foot],[x-4+step,foot]],{stroke:'#344840',width:2.7*size});
+  path([[x+2,foot-10*size],[x+3-step,foot]],{stroke:'#344840',width:2.7*size});
+  path([[x,foot-8*size],[x,foot-19*size]],{stroke:visitorColors[v.seed%visitorColors.length],width:9*size});
+  ellipse(x,foot-25*size,4.2*size,4.7*size,'#dbad89');
+  ellipse(x-1,foot-27*size,4.1*size,2.1*size,'#293631');
+  ctx.globalAlpha=1;
+}
+
+function ribbon(a,groundA,groundB,top,colour){
+  const z=a*.15;
+  const base=arc(groundA,groundB,141,7);
+  const peak=arc(groundA,groundB,141,top).map(([x,y],i)=>[x,y+Math.sin(i*.22+z)*10]);
+  path([...base,...peak.slice().reverse()],{fill:colour,stroke:'#e6f4ce90',width:1.2,close:true});
+}
+function bloomPhase(g){
+  return g<.22?'New planting':g<.47?'Leaves emerging':g<.73?'Buds and first flowers':'Full growth and bloom';
+}
+function draw(t,day,state,now){
+  const hour=t%DAY;
+  const sun=Math.sin((hour-6)/12*Math.PI);
+  const daylight=clamp(.17+sun*.83,.12,1);
+  const natural=daylight*(.72+weather[day].sun*.28);
+  const sky=ctx.createLinearGradient(0,0,0,595);
+  sky.addColorStop(0,mix([14,30,40],[143,179,161],natural));
+  sky.addColorStop(1,mix([24,47,45],[216,220,172],natural));
+  ctx.fillStyle=sky;ctx.fillRect(0,0,1000,595);
+  ctx.strokeStyle='#c2dfc024';ctx.lineWidth=1;
+  for(let i=0;i<13;i++) {ctx.beginPath();ctx.ellipse(505,331,420+i*14,154+i*8,.07,0,Math.PI*2);ctx.stroke();}
+  if(weather[day].rain>10){
+    const shift=reduceMotion?0:t*140;
+    for(let i=0;i<55;i++){
+      const x=(rand(i+507)*1060+shift*.16)%1030;
+      const y=(rand(i+720)*650+shift)%595;
+      path([[x,y],[x-4,y+12]],{stroke:'#e3f7ef35'});
+    }
+  }
+  ellipse(512,339,377,182,'#132b2f48',-.025);
+  const base=arc(0,Math.PI*2,209,-14);
+  path(base,{fill:mix([48,67,62],[146,151,113],natural),close:true});
+  path(arc(0,Math.PI*2,209,0),{fill:mix([72,87,76],[231,222,181],natural),stroke:'#d5d9ae88',width:2,close:true});
+  for(const r of [90,113,194]) path(arc(0,Math.PI*2,r,1),{stroke:'#fffae43a'});
+  zones.forEach(zone=>{
+    const inner=arc(zone.lo,zone.hi,zone.radius-29,3),outer=arc(zone.lo,zone.hi,zone.radius+29,3);
+    path([...inner,...outer.reverse()],{fill:zone.soil,stroke:'#d2c68b',width:3.8,close:true});
+  });
+  const scene=[];
+  for(const p of plants){
+    const g0=history[day][p.zoneId].growth;
+    const previous=history[Math.max(0,day-1)][p.zoneId].growth;
+    scene.push({depth:project(p.x,p.y)[1],draw:()=>plant(p,lerp(previous,g0,hour/24),natural,t)});
+  }
+  [[-2.85,-1.85,34,'#e1a8ad90'],[-.70,.29,39,'#c7a6df9e'],[.76,1.57,32,'#dfc9769c'],[2.05,2.91,36,'#85c9bb9a']].forEach(([a,b,z,c],i)=>{
+    const [x,y]=rad((a+b)/2,141);
+    scene.push({depth:project(x,y)[1],draw:()=>ribbon(i,a,b,z,c)});
+  });
+  for(const [a,b,r] of [[-2,-.92,75],[.69,1.57,80],[2.28,3.05,94]]){
+    const [x,y]=rad((a+b)/2,r);
+    scene.push({depth:project(x,y)[1],draw:()=>{
+      path(arc(a,b,r,3),{stroke:'#514b3c70',width:12});
+      path(arc(a,b,r,9),{stroke:'#ab8050',width:12});
+      path(arc(a,b,r-2,11),{stroke:'#e3bc76',width:2});
+    }});
+  }
+  residents.forEach(v=>{
+    const depth=project(...visitorPosition(v,t))[1];
+    scene.push({depth,draw:()=>drawPerson(v,t,natural,now)});
+  });
+  scene.sort((a,b)=>a.depth-b.depth).forEach(item=>item.draw());
+  const markers=pads.map(pad=>project(...pad,10));
+  const mid=project(7,-10,12);
+  markers.forEach((point,i)=>{
+    ellipse(...point,8,7,'#405e48');
+    ellipse(...point,5,4,zones[i].color);
+  });
+  const lit=state;
+  if(lit){
+    const elapsed=lit.displayAge;
+    const strength=clamp(1-elapsed/(lit.shared?.36:.28),.25,1);
+    ctx.save();ctx.globalAlpha=strength;ctx.shadowColor='#f5ffa5';ctx.shadowBlur=23;
+    const spread=reduceMotion?1:clamp((elapsed+.015)*13,.15,1);
+    const trace=(id,fraction,color)=>{
+      const p=markers[id];
+      const dx=mid[0]-p[0],dy=mid[1]-p[1];
+      const bend=[p[0]+dx*.51-dy*.18,p[1]+dy*.51+dx*.13];
+      const end=[lerp(p[0],mid[0],fraction),lerp(p[1],mid[1],fraction)];
+      ctx.beginPath();ctx.moveTo(...p);
+      ctx.quadraticCurveTo(lerp(p[0],bend[0],fraction),lerp(p[1],bend[1],fraction),...end);
+      ctx.lineCap='round';ctx.lineWidth=5;ctx.strokeStyle=color;ctx.stroke();
+    };
+    trace(lit.zone,spread*(lit.shared?1:.56),'#f7ffaf');
+    if(lit.shared){
+      trace(lit.partner,spread,'#c7ffb9');
+      ellipse(...mid,5*spread,4*spread,'#ffffc5');
+    }
+    ctx.restore();
+  }
+}
+
+get('beds').innerHTML=zones.map((z,i)=>'<div class="bedrow"><span>'+z.name+'</span><small id="bed-label-'+i+'"></small><progress max="100" value="0" id="bed-'+i+'" aria-label="'+z.name+' growth index" style="--bed:'+z.color+'"></progress><small class="local-label" id="bed-care-'+i+'"></small></div>').join('');
+
+let world=8;
+let playing=false;
+let speed=1;
+let lastFrame=0;
+let lastReadout='';
+let nextVisitor=0;
+let animation=0;
+const attendance=[];
+let residents=[];
+pads.forEach((pad,i)=>{
+  const [x,y]=project(...pad,10);
+  const control=get('pad-'+i);
+  control.style.setProperty('--pad-x',100*x/canvas.width+'%');
+  control.style.setProperty('--pad-y',100*y/canvas.height+'%');
+  control.style.setProperty('--local',zones[i].color);
+});
+rebuildGrowth();
+const timeSlider=get('time');
+const formatHour=h=>String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor((h%1)*60)).padStart(2,'0');
+
+function setPlaying(next){
+  playing=next;lastFrame=0;
+  get('play').textContent=next?'Ⅱ Pause':'▶ Play';
+  get('play').setAttribute('aria-pressed',String(next));
+  get('play-mode').textContent=next?'Simulation running':'Paused';
+  get('play-mode').classList.toggle('running',next);
+}
+function activeResidents(t){
+  return attendance.filter(person=>person.born<=t && t<person.until);
+}
+function forkAtCurrentTime(){
+  // An edit after rewinding replaces later events in the previous scenario.
+  for(let i=attendance.length-1;i>=0;i--){
+    if(attendance[i].born>world) attendance.splice(i,1);
+    else if(attendance[i].until>world) attendance[i].until=Infinity;
+  }
+}
+function render(now){
+  residents=activeResidents(world);
+  const day=Math.min(55,Math.floor(world/DAY));
+  const hour=world%DAY;
+  const eventAge=displayedEvent?now-displayedEvent.shown:Infinity;
+  const state=displayedEvent && eventAge<(displayedEvent.shared?1100:760)
+    ? {...displayedEvent,displayAge:eventAge/3500} : null;
+  draw(world,day,state,now);
+  const localCounts=zones.map((_,i)=>residents.filter(person=>person.zone===i).length);
+  const key=[Math.floor(world*12),...localCounts,pairedToday,state?.shared,state?.zone,state?.partner].join('|');
+  if(key===lastReadout)return;
+  lastReadout=key;
+  timeSlider.value=String(Math.floor(world));
+  timeSlider.setAttribute('aria-valuetext','Day '+(day+1)+' '+formatHour(hour));
+  get('clock').textContent='Day '+(day+1)+' · '+formatHour(hour);
+  get('weather').textContent=weather[day].name+(hour<6||hour>=18?' · Night':' · Daylight');
+  const count=residents.length+(residents.length===1?' visitor':' visitors');
+  if(get('visitors').textContent!==count)get('visitors').textContent=count;
+  get('fewer').disabled=residents.length===0;
+  localCounts.forEach((count,i)=>{
+    get('pad-count-'+i).textContent=count;
+    get('pad-'+i).classList.toggle('active',count>0);
+  });
+  get('drop-hint').hidden=residents.length>0;
+  get('pairing').textContent=pairedToday;
+  get('lights').textContent=state?(state.shared?'Paired response · Light paths merge':'Solo response · One light path'):'Lights on standby';
+  get('plant-stage').textContent=history[day].map((z,i)=>'ABCD'[i]+' '+Math.round(z.growth*100)+'%').join(' · ');
+  history[day].forEach((z,i)=>{
+    const growth=Math.round(z.growth*100);
+    get('bed-'+i).value=growth;
+    get('bed-label-'+i).textContent='Growth '+growth+'% · Moisture '+Math.round(z.moisture)+'%';
+    get('bed-care-'+i).textContent='Touchpoint '+'ABCD'[i]+' · '+(localCounts[i]>0?'Shared care support':'Baseline care');
+  });
+  const treated=history[day].map((z,i)=>z.watered?'ABCD'[i]:null).filter(Boolean);
+  get('care').textContent=treated.length?'Care today: Watering simulated after a dry-soil check in '+(treated.length===1?'Zone ':'Zones ')+treated.join(', ')+'.':'Care today: Soil moisture is within the simulated range in all zones.';
+}
+function requestFrame(){
+  if(!animation)animation=requestAnimationFrame(frame);
+}
+function frame(now){
+  animation=0;
+  if(playing){
+    const prior=world;
+    if(lastFrame)world=Math.min(LAST,world+Math.min(now-lastFrame,100)*.001*1.6*speed);
+    lastFrame=now;
+    residents=attendance.filter(person=>person.born<=world && person.until>prior);
+    updateEvents(prior,world,now);
+    if(world>=LAST)setPlaying(false);
+  }
+  render(now);
+  if(playing || residents.some(person=>now-person.added<760) || (displayedEvent&&now-displayedEvent.shown<1120))requestFrame();
+}
+function seek(to){
+  setPlaying(false);
+  world=clamp(to,0,LAST);
+  get('feedback').textContent='Add visitors to different islands, then jump to Day 28';
+  waiting=null;lockedUntil=-1;pairedToday=0;pairedDay=Math.floor(world/DAY);displayedEvent=null;
+  lastReadout='';
+  render(performance.now());
+}
+function addVisitor(point,zone){
+  if(residents.length>=MAX_VISITORS){
+    get('feedback').textContent='Courtyard full (24 visitors)';
+    return;
+  }
+  forkAtCurrentTime();
+  const seed=++nextVisitor;
+  attendance.push({origin:point,zone,seed,born:world,until:Infinity,added:performance.now(),
+    offset:lerp(-17,17,rand(seed+19)),delay:rand(seed+99)*.06});
+  rebuildGrowth();
+  lastReadout='';
+  get('feedback').textContent='A neighbour joined Touchpoint '+'ABCD'[zone];
+  render(performance.now());
+  requestFrame();
+}
+canvas.addEventListener('click',event=>{
+  const bounds=canvas.getBoundingClientRect();
+  const sx=(event.clientX-bounds.left)/bounds.width*canvas.width-500;
+  const sy=(event.clientY-bounds.top)/bounds.height*canvas.height-302;
+  const y=(sy+.14*sx/1.72)/(.91+.14*.30/1.72);
+  const x=(sx-.30*y)/1.72;
+  const scale=Math.min(1,202/(Math.hypot(x,y)||1));
+  const point=[x*scale,y*scale];
+  const distance=pad=>Math.hypot(point[0]-pad[0],point[1]-pad[1]);
+  const nearest=pads.reduce((best,pad,i)=>distance(pad)<distance(pads[best])?i:best,0);
+  addVisitor(point,nearest);
+});
+canvas.addEventListener('keydown',event=>{
+  if(event.key!=='Enter'&&event.key!==' ')return;
+  event.preventDefault();
+  if(!event.repeat){
+    const zone=nextVisitor%pads.length;
+    addVisitor(pads[zone],zone);
+  }
+});
+pads.forEach((pad,i)=>get('pad-'+i).addEventListener('click',()=>addVisitor(pad,i)));
+get('fewer').addEventListener('click',()=>{
+  if(!residents.length)return;
+  forkAtCurrentTime();
+  residents.at(-1).until=world;
+  rebuildGrowth();
+  lastReadout='';
+  waiting=null;
+  displayedEvent=null;
+  get('feedback').textContent='Last visitor removed';
+  render(performance.now());
+});
+get('play').addEventListener('click',()=>{
+  if(playing){setPlaying(false);return;}
+  if(world>=LAST)seek(8);
+  setPlaying(true);requestFrame();
+});
+document.querySelectorAll('[data-speed]').forEach(button=>button.addEventListener('click',()=>{
+  speed=Number(button.dataset.speed);
+  document.querySelectorAll('[data-speed]').forEach(option=>option.setAttribute('aria-pressed',String(option===button)));
+}));
+get('reset').addEventListener('click',()=>seek(8));
+timeSlider.addEventListener('input',()=>seek(Number(timeSlider.value)));
+document.querySelectorAll('[data-day]').forEach(button=>button.addEventListener('click',()=>seek((Number(button.dataset.day)-1)*DAY+17)));
+render(performance.now());
+
+</script>
+</body></html>
+
+
+
+
+
+
+
